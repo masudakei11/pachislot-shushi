@@ -47,7 +47,13 @@
   input,textarea{width:100%; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:10px; font-size:15px}
   .calc-line{grid-column:1/-1; font-size:13px; color:var(--sub)}
   .calc-line b{font-size:16px}
-  .btn-row{grid-column:1/-1; display:flex; gap:8px}
+  .btn-row{grid-column:1/-1; display:flex; gap:8px; flex-wrap:wrap}
+  .mrow{border:1px solid var(--line); border-radius:11px; padding:10px; margin-bottom:10px; background:var(--panel2)}
+  .mrow .grid{display:grid; grid-template-columns:1fr 1fr; gap:9px}
+  .mrow .full{grid-column:1/-1}
+  .mrow .row-head{display:flex; justify-content:space-between; align-items:center; margin-bottom:8px}
+  .mrow .row-head span{font-size:12px; color:var(--sub); font-weight:700}
+  .mrow .rm{background:#3a2330; color:var(--win); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer}
   button.save{flex:1; background:var(--accent); color:#191104; border:none; border-radius:10px; padding:12px; font-size:15px; font-weight:700; cursor:pointer}
   button.del{background:#3a2330; color:var(--win); border:1px solid var(--line); border-radius:10px; padding:12px 16px; font-size:14px; cursor:pointer}
   button.cancel{background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px 16px; font-size:14px; cursor:pointer}
@@ -87,30 +93,16 @@
     <h2 id="dayTitle">日付を選択</h2>
     <div id="dayEntries"></div>
     <form id="entryForm">
-      <div class="full">
-        <label>機種名</label>
-        <input type="text" id="fMachine" list="machineList" placeholder="例：スマスロ北斗の拳" autocomplete="off">
-        <datalist id="machineList"></datalist>
-      </div>
-      <div>
-        <label>投資（円）</label>
-        <input type="number" id="fInvest" inputmode="numeric" min="0" step="1" placeholder="0">
-      </div>
-      <div>
-        <label>回収（円）</label>
-        <input type="number" id="fPayout" inputmode="numeric" min="0" step="1" placeholder="0">
-      </div>
-      <div class="calc-line">収支：<b id="fProfit">±0円</b></div>
-      <div class="full">
-        <label>メモ（任意）</label>
-        <input type="text" id="fMemo" placeholder="例：設定狙い、天井到達 など" autocomplete="off">
-      </div>
-      <input type="hidden" id="fId">
+      <div id="rowsWrap"></div>
+      <datalist id="machineList"></datalist>
+      <div class="calc-line">合計収支：<b id="fProfit">±0円</b></div>
       <div class="btn-row">
+        <button type="button" class="cancel" id="addRowBtn">＋ 機種欄を追加</button>
         <button type="submit" class="save" id="saveBtn">追加する</button>
         <button type="button" class="del" id="delBtn" style="display:none">削除</button>
         <button type="button" class="cancel" id="cancelBtn" style="display:none">取消</button>
       </div>
+      <input type="hidden" id="fId">
     </form>
   </section>
 
@@ -241,36 +233,75 @@ function renderMachineList(){
   [...dl.children].forEach((o,i)=>{ o.value = names[i]; });
 }
 
+function makeRow(data){
+  data = data || {};
+  const wrap = document.getElementById("rowsWrap");
+  const idx = wrap.children.length + 1;
+  const div = document.createElement("div");
+  div.className = "mrow";
+  div.innerHTML = "<div class='row-head'><span>機種 "+idx+"</span><button type='button' class='rm'>この欄を削除</button></div>"
+    + "<div class='grid'>"
+    + "<div class='full'><label>機種名</label><input type='text' class='r-machine' list='machineList' placeholder='例：スマスロ北斗の拳' autocomplete='off'></div>"
+    + "<div><label>投資（円）</label><input type='number' class='r-invest' inputmode='numeric' min='0' step='1' placeholder='0'></div>"
+    + "<div><label>回収（円）</label><input type='number' class='r-payout' inputmode='numeric' min='0' step='1' placeholder='0'></div>"
+    + "<div class='full'><label>メモ（任意）</label><input type='text' class='r-memo' placeholder='例：設定狙い、天井到達 など' autocomplete='off'></div>"
+    + "</div>";
+  div.querySelector(".r-machine").value = data.machine || "";
+  div.querySelector(".r-invest").value = data.invest ?? "";
+  div.querySelector(".r-payout").value = data.payout ?? "";
+  div.querySelector(".r-memo").value = data.memo || "";
+  div.querySelector(".rm").addEventListener("click", ()=>{
+    if(document.getElementById("rowsWrap").children.length <= 1) return;
+    div.remove(); renumberRows(); updateProfitLine();
+  });
+  div.querySelectorAll("input").forEach(i=>i.addEventListener("input", updateProfitLine));
+  wrap.appendChild(div);
+  renumberRows();
+}
+function renumberRows(){
+  const rows = document.getElementById("rowsWrap").children;
+  [...rows].forEach((r,i)=>{ r.querySelector(".row-head span").textContent = "機種 "+(i+1); });
+  const single = rows.length <= 1;
+  [...rows].forEach(r=>{ r.querySelector(".rm").style.display = single ? "none" : ""; });
+}
+function readRows(){
+  return [...document.getElementById("rowsWrap").children].map(r=>({
+    machine: r.querySelector(".r-machine").value.trim(),
+    invest: Number(r.querySelector(".r-invest").value)||0,
+    payout: Number(r.querySelector(".r-payout").value)||0,
+    memo: r.querySelector(".r-memo").value.trim()
+  }));
+}
 function fillForm(e){
   document.getElementById("fId").value = e.id;
-  document.getElementById("fMachine").value = e.machine || "";
-  document.getElementById("fInvest").value = e.invest ?? "";
-  document.getElementById("fPayout").value = e.payout ?? "";
-  document.getElementById("fMemo").value = e.memo || "";
+  const wrap = document.getElementById("rowsWrap");
+  wrap.innerHTML = "";
+  makeRow(e);
+  document.getElementById("addRowBtn").style.display = "none";
   document.getElementById("saveBtn").textContent = "更新する";
   document.getElementById("delBtn").style.display = "";
   document.getElementById("cancelBtn").style.display = "";
   updateProfitLine();
 }
 function resetForm(){
-  document.getElementById("entryForm").reset();
   document.getElementById("fId").value = "";
+  const wrap = document.getElementById("rowsWrap");
+  wrap.innerHTML = "";
+  makeRow();
+  document.getElementById("addRowBtn").style.display = "";
   document.getElementById("saveBtn").textContent = "追加する";
   document.getElementById("delBtn").style.display = "none";
   document.getElementById("cancelBtn").style.display = "none";
   updateProfitLine();
 }
 function updateProfitLine(){
-  const inv = Number(document.getElementById("fInvest").value)||0;
-  const pay = Number(document.getElementById("fPayout").value)||0;
-  const p = pay - inv;
+  const p = readRows().reduce((a,r)=>a + r.payout - r.invest, 0);
   const el = document.getElementById("fProfit");
   el.textContent = yen(p)+"円";
   el.className = p>0?"plus":p<0?"minus":"";
 }
 
-document.getElementById("fInvest").addEventListener("input", updateProfitLine);
-document.getElementById("fPayout").addEventListener("input", updateProfitLine);
+document.getElementById("addRowBtn").addEventListener("click", ()=>{ makeRow(); updateProfitLine(); });
 document.getElementById("cancelBtn").addEventListener("click", resetForm);
 document.getElementById("delBtn").addEventListener("click", ()=>{
   const id = document.getElementById("fId").value;
@@ -282,17 +313,13 @@ document.getElementById("delBtn").addEventListener("click", ()=>{
 document.getElementById("entryForm").addEventListener("submit", (ev)=>{
   ev.preventDefault();
   const id = document.getElementById("fId").value;
-  const data = {
-    machine: document.getElementById("fMachine").value.trim(),
-    invest: Number(document.getElementById("fInvest").value)||0,
-    payout: Number(document.getElementById("fPayout").value)||0,
-    memo: document.getElementById("fMemo").value.trim()
-  };
+  const rows = readRows();
   if(id){
     const e = entries.find(x=>x.id===id);
-    if(e) Object.assign(e, data);
+    if(e && rows[0]) Object.assign(e, rows[0]);
   } else {
-    entries.push({id: uid(), date: selDate, ...data});
+    rows.filter(r=>r.machine || r.invest || r.payout || r.memo)
+        .forEach(r=>entries.push({id: uid(), date: selDate, ...r}));
   }
   save(); resetForm(); render();
 });
